@@ -43,13 +43,14 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 .row b{font-size:17px}.row small{display:block;opacity:.75;font-size:13px;margin-top:2px}
 .row button{min-width:96px;min-height:46px;border-radius:12px;background:var(--acc);color:#3a2a00;font-weight:800}
 .row button:disabled{background:rgba(255,255,255,.12);color:rgba(255,255,255,.45)}
+#reset{display:block;width:100%;min-height:44px;margin-top:10px;border-radius:12px;background:transparent;color:#ff8a7a;font-size:14px;border:1px solid rgba(255,138,122,.4)}
 #next{display:none;width:100%;min-height:52px;border-radius:14px;background:#8ef0c8;color:#06352a;font-weight:800;font-size:17px;margin-top:8px}
 #hint{position:fixed;left:0;right:0;top:42%;text-align:center;font-weight:600;font-size:18px;opacity:.85;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.5)}
 #hint small{display:block;font-weight:400;font-size:14px;margin-top:6px;opacity:.8}
 </style>
-<div id="ver">v6</div>
+<div id="ver">v7</div>
 <div id="hint">Swipe to scrape barnacles<small>Pinch or scroll to zoom · two fingers to move</small></div>
-<div id="panel"><h2>Upgrades <button id="close">Close</button></h2><div id="rows"></div><button id="next">Next job →</button></div>
+<div id="panel"><h2>Upgrades <button id="close">Close</button></h2><div id="rows"></div><button id="next">Next job →</button><button id="reset">Reset all progress (testing)</button></div>
 
 <script>
 {
@@ -112,12 +113,13 @@ function inPoly(x, y, p) {
 }
 
 // =========================== 场景生成 ===========================
-let scene, poly = [], bars = [], grid = new Map(), surface, sctx, SURF = 0.5;
+let round = 1, scene, poly = [], bars = [], grid = new Map(), surface, sctx, SURF = 0.5;
 const CELL = 100;
 function cellKey(cx, cy) { return cx * 100000 + cy; }
 
 function buildScene() {
-  scene = SCENES[Math.min(S.scene, SCENES.length - 1)];
+  scene = SCENES[S.scene % SCENES.length];
+  round = Math.floor(S.scene / SCENES.length) + 1;  // 三关打完从头再来，每轮藤壶更硬、更值钱
   const R = rng(1000 + S.scene * 77), {w, h} = scene;
   poly = [];
   if (scene.shape === 'rock') {
@@ -174,7 +176,7 @@ function buildScene() {
     for (let i = cx - 1; i <= cx + 1 && ok; i++) for (let j = cy - 1; j <= cy + 1 && ok; j++)
       for (const o of grid.get(cellKey(i, j)) || []) if (Math.hypot(o.x - x, o.y - y) < (o.r + r) * 0.86) { ok = false; break; }
     if (!ok) continue;
-    const b = {id: id++, x, y, r, t, hpMax: r * HP_PER_R * T.hp, rot: R() * 6.28, wx: 0, wy: 0, vx: 0, vy: 0, dead: false, flash: 0};
+    const b = {id: id++, x, y, r, t, hpMax: r * HP_PER_R * T.hp * 1.6 ** (round - 1), rot: R() * 6.28, wx: 0, wy: 0, vx: 0, vy: 0, dead: false, flash: 0};
     b.hp = b.hpMax;
     const k = cellKey(cx, cy);
     if (!grid.has(k)) grid.set(k, []);
@@ -345,7 +347,7 @@ function pop(bn, ux, uy) {
   shake = Math.min(Math.max(shake, 3 + bn.r * 0.18), 12);
   try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) {}
   const mult = 1 + Math.floor(Math.min(combo, 50) / 10) * 0.5;  // 连击 10 / 20 / 30… 收益 ×1.5 / ×2 / ×2.5
-  const gain = Math.round(T.pay * mult);
+  const gain = Math.round(T.pay * mult * 2 ** (round - 1));
   S.money += gain;
   addPop(cx, cy, combo >= 10 ? `+$${gain}  x${combo}` : `+$${gain}`, bn.t === 3 ? 34 : 24, bn.t === 3 ? '#ffe36b' : combo >= 10 ? '#ffd84d' : '#fff');
   S.removed = (S.removed ? S.removed + ',' : '') + bn.id.toString(36);
@@ -371,7 +373,7 @@ const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).to
 function updateHud() {
   $('money').textContent = '$' + fmt(S.money);
   const p = S.total ? (1 - bars.length / S.total) * 100 : 0;
-  $('sname').textContent = scene.name; $('pct').textContent = (p >= 99.5 ? 100 : p | 0) + '%'; $('fill').style.width = p + '%';
+  $('sname').textContent = scene.name + (round > 1 ? ' · Round ' + round : ''); $('pct').textContent = (p >= 99.5 ? 100 : p | 0) + '%'; $('fill').style.width = p + '%';
   $('updot').hidden = !Object.keys(UPS).some(k => !maxed(k) && S.money >= cost(k));
   if ($('panel').classList.contains('open')) renderPanel();
 }
@@ -381,7 +383,7 @@ function renderPanel() {
     return `<div class="row"><div><b>${U.name} · Lv ${l}</b><small>${U.desc(l)}${m ? '' : ' → ' + U.desc(l + 1)}</small></div><button data-k="${k}" ${m || S.money < c ? 'disabled' : ''}>${m ? 'MAX' : '$' + fmt(c)}</button></div>`;
   }).join('');
   const done = S.total && bars.length / S.total < 0.03;
-  $('next').style.display = done && S.scene < SCENES.length - 1 ? 'block' : 'none';
+  $('next').style.display = done ? 'block' : 'none';
 }
 $('rows').addEventListener('click', e => {
   const k = e.target.closest('button')?.dataset.k; if (!k || maxed(k) || S.money < cost(k)) return;
@@ -391,6 +393,12 @@ $('snd').addEventListener('click', e => { e.stopPropagation(); if (ac) { try { a
 $('up').addEventListener('click', () => { initAudio(); $('panel').classList.add('open'); renderPanel(); });
 $('close').addEventListener('click', () => $('panel').classList.remove('open'));
 $('fit').addEventListener('click', () => { const zoomedOut = cam.z <= fitZ() * 1.05; cam.z = zoomedOut ? Math.min(1, W / 460) : fitZ(); cam.x = scene.w / 2; cam.y = scene.h / 2; clampCam(); $('fit').textContent = zoomedOut ? 'Zoom out' : 'Zoom in'; });
+let resetArm = 0;
+$('reset').addEventListener('click', () => {
+  if (Date.now() - resetArm > 3000) { resetArm = Date.now(); $('reset').textContent = 'Tap again to reset everything'; setTimeout(() => $('reset').textContent = 'Reset all progress (testing)', 3000); return; }
+  S = {money: 0, lv: {width: 1, power: 1, speed: 1}, scene: 0, removed: '', total: 0};
+  save(); doneShown = false; buildScene(); $('reset').textContent = 'Reset all progress (testing)'; $('panel').classList.remove('open');
+});
 $('next').addEventListener('click', () => { doneShown = false; S.scene++; S.removed = ''; save(); buildScene(); $('panel').classList.remove('open'); hintEl.hidden = true; addPop(scene.w / 2, scene.h / 2, scene.name + '!', 60, '#8ef0c8'); });
 
 // =========================== 主循环 ===========================
@@ -418,7 +426,7 @@ function frame(now) {
   for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.y -= 50 * dt / cam.z; p.life -= dt; if (p.life <= 0) pops.splice(i, 1); }
   let ox = 0, oy = 0;
   if (shake > .2) { ox = (Math.random() - .5) * 2 * shake; oy = (Math.random() - .5) * 2 * shake; shake *= Math.exp(-dt * 14); } else shake = 0;
-  if (!doneShown && S.total && bars.length / S.total < 0.03) { doneShown = true; addPop(cam.x, cam.y, S.scene < SCENES.length - 1 ? 'Job done! Open Upgrades → Next job' : 'All clean!', 30, '#8ef0c8'); updateHud(); }
+  if (!doneShown && S.total && bars.length / S.total < 0.03) { doneShown = true; addPop(cam.x, cam.y, 'Job done! Open Upgrades → Next job', 30, '#8ef0c8'); updateHud(); }
   draw(ox, oy, v0, v1);
   requestAnimationFrame(frame);
 }
