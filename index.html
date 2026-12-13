@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Barnacle scraper</title>
-<meta name="claude:search" content="An incremental scraping game: swipe across a huge rock or boat hull to scrape off barnacles, earn money for each one, and spend it on a wider blade, more power for harder barnacles, and faster scraping. Pinch or scroll to zoom across the big surface and watch the clean percentage climb. Teal underwater scene with a brown rock, a red fishing-boat hull and white, grey, brown and gold barnacles. A satisfying idle or clicker style cleaning game prototype.">
+<meta name="claude:search" content="An incremental scraping game where you swipe to scrape barnacles off sea turtles, whales, whale sharks and abandoned ships, earning money for wider blades, more power and faster scraping. Each new tool opens a bigger scale, and the camera zooms out so the last creature becomes a speck. Teal underwater scenes with drawn turtles, whales and ship hulls covered in white, grey, brown and gold barnacles. A satisfying cleaning or clicker game prototype.">
 <style>
 :root{color-scheme:dark;--ink:#fff;--acc:#ffd84d}
 html,body{margin:0;height:100%;background:#0b3c49;overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;font:16px/1.3 system-ui,-apple-system,sans-serif;color:var(--ink)}
@@ -24,6 +24,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #ver{position:fixed;right:8px;bottom:4px;font-size:11px;opacity:.4;pointer-events:none}
 #money{font-weight:800;font-size:30px;color:var(--acc);text-shadow:0 2px 0 rgba(0,0,0,.35)}
 #scene{flex:1;text-align:right;font-size:14px;opacity:.95}
+#scene b{display:block;font-size:15px}
 #bar{height:8px;border-radius:4px;background:rgba(255,255,255,.18);margin-top:6px;overflow:hidden}
 #fill{height:100%;width:0;background:#8ef0c8}
 #bottom{position:fixed;left:0;right:0;bottom:0;padding:0 14px max(14px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:10px;pointer-events:none}
@@ -31,58 +32,82 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #bottom button.ghost{background:rgba(255,255,255,.16);color:#fff;box-shadow:none;font-weight:600;font-size:15px;padding:0 16px}
 #bottom .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff5b4d;margin-left:6px;vertical-align:middle}
 </style>
-<div id="top"><div><div id="money">$0</div><button id="snd" aria-label="Sound"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span id="sst">tap for sound</span></button></div><div id="scene"><span id="sname">Reef</span> · <span id="pct">0%</span> clean<div id="bar"><div id="fill"></div></div></div></div>
-<div id="bottom"><button class="ghost" id="fit">Zoom out</button><button id="up">Upgrades<span class="dot" id="updot" hidden></span></button></div>
+<div id="top"><div><div id="money">$0</div><button id="snd" aria-label="Sound"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span id="sst">tap for sound</span></button></div><div id="scene"><b id="sname">Turtle</b><span id="pct">0%</span> clean<div id="bar"><div id="fill"></div></div></div></div>
+<div id="bottom"><button class="ghost" id="fit">Zoom out</button><button id="up">Menu<span class="dot" id="updot" hidden></span></button></div>
 
 <style>
-#panel{position:fixed;left:0;right:0;bottom:0;background:#0e2b33;border-radius:20px 20px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;box-shadow:0 -8px 30px rgba(0,0,0,.4);max-width:560px;margin:0 auto}
+#panel{position:fixed;left:0;right:0;bottom:0;background:#0e2b33;border-radius:20px 20px 0 0;padding:16px 16px 0;transform:translateY(105%);transition:transform .22s ease;box-shadow:0 -8px 30px rgba(0,0,0,.4);max-width:560px;margin:0 auto;max-height:78vh;max-height:78dvh;display:flex;flex-direction:column}
 #panel.open{transform:none}
-#panel h2{margin:0 0 10px;font-size:20px;display:flex;justify-content:space-between;align-items:center}
+#panel h2{margin:0 0 6px;font-size:20px;display:flex;justify-content:space-between;align-items:center}
 #panel h2 button{background:rgba(255,255,255,.12);border-radius:18px;min-height:36px;padding:0 14px;font-size:14px}
+#scroll{overflow-y:auto;padding-bottom:max(16px,env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch}
+#scroll,#scroll *{touch-action:pan-y}
+#panel h3{margin:14px 0 2px;font-size:13px;font-weight:700;opacity:.6;letter-spacing:.02em}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid rgba(255,255,255,.08)}
 .row b{font-size:17px}.row small{display:block;opacity:.75;font-size:13px;margin-top:2px}
 .row button{min-width:96px;min-height:46px;border-radius:12px;background:var(--acc);color:#3a2a00;font-weight:800}
+.row button.go{background:#8ef0c8;color:#06352a}
 .row button:disabled{background:rgba(255,255,255,.12);color:rgba(255,255,255,.45)}
-#reset{display:block;width:100%;min-height:44px;margin-top:10px;border-radius:12px;background:transparent;color:#ff8a7a;font-size:14px;border:1px solid rgba(255,138,122,.4)}
-#next{display:none;width:100%;min-height:52px;border-radius:14px;background:#8ef0c8;color:#06352a;font-weight:800;font-size:17px;margin-top:8px}
+.row .ok{color:#8ef0c8;font-weight:700}
+#reset{display:block;width:100%;min-height:44px;margin-top:18px;border-radius:12px;background:transparent;color:#ff8a7a;font-size:14px;border:1px solid rgba(255,138,122,.4)}
 #hint{position:fixed;left:0;right:0;top:42%;text-align:center;font-weight:600;font-size:18px;opacity:.85;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.5)}
 #hint small{display:block;font-weight:400;font-size:14px;margin-top:6px;opacity:.8}
+#banner{position:fixed;left:0;right:0;top:30%;text-align:center;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 3px 10px rgba(0,0,0,.6)}
+#banner.on{opacity:1}
+#banner small{display:block;font-size:15px;opacity:.85;letter-spacing:.04em}
+#banner b{display:block;font-size:34px;line-height:1.1;margin:6px 0}
+#banner span{color:var(--acc);font-weight:700}
 </style>
-<div id="ver">v7</div>
+<div id="ver">v8</div>
 <div id="hint">Swipe to scrape barnacles<small>Pinch or scroll to zoom · two fingers to move</small></div>
-<div id="panel"><h2>Upgrades <button id="close">Close</button></h2><div id="rows"></div><button id="next">Next job →</button><button id="reset">Reset all progress (testing)</button></div>
+<div id="banner"><small id="bn1"></small><b id="bn2"></b><span id="bn3"></span></div>
+<div id="panel"><h2><span>Menu</span><button id="close">Close</button></h2><div id="scroll">
+  <h3 id="jobsTitle">JOBS</h3><div id="jobs"></div>
+  <h3>UPGRADES</h3><div id="rows"></div>
+  <h3>NEXT TOOL</h3><div id="tool"></div>
+  <button id="reset">Reset all progress (testing)</button>
+</div></div>
 
 <script>
 {
 // =========================== 数据 ===========================
-// 藤壶种类：需要的力度等级（power）、血量倍数、收益、大小范围
+// 藤壶种类：需要的力度等级、血量倍数、基础收益、大小范围
 const TYPES = [
   {name: 'Common', req: 1, hp: 1,   pay: 1,  r: [14, 26], col: [226, 221, 203], open: '#2b2624'},
   {name: 'Hard',   req: 2, hp: 2.2, pay: 3,  r: [17, 28], col: [150, 158, 160], open: '#1d2326'},
   {name: 'Old',    req: 4, hp: 4,   pay: 10, r: [30, 44], col: [168, 128, 92],  open: '#2a1a10'},
   {name: 'Gold',   req: 1, hp: 1.4, pay: 50, r: [15, 21], col: [245, 200, 70],  open: '#5a3a00'},
 ];
-// 场景：权重 = 各种藤壶出现的比例
-const SCENES = [
-  {name: 'Reef',         w: 2400, h: 2400, count: 520,  mix: [70, 20, 8, 2],  shape: 'rock'},
-  {name: 'Fishing boat', w: 3800, h: 1500, count: 1100, mix: [52, 30, 16, 2], shape: 'boat'},
-  {name: 'Cargo ship',   w: 6000, h: 1900, count: 2200, mix: [40, 34, 24, 2], shape: 'boat'},
+// 尺度：每个尺度一把工具、几个对象。收益和价格每升一个尺度 ×20
+const SCALES = [
+  {name: 'Small creatures', tool: 'Hand scraper', cost: 0, objects: [
+    {id: 't1', name: 'Green sea turtle', shape: 'turtle', w: 2400, h: 2400, count: 420, mix: [72, 22, 5, 1], skin: '#7f8f5c', shell: ['#6b5a33', '#3f3420']},
+    {id: 't2', name: 'Hawksbill turtle', shape: 'turtle', w: 2400, h: 2400, count: 480, mix: [60, 28, 10, 2], skin: '#8d8a68', shell: ['#9a6430', '#5a3618'], mottled: true}]},
+  {name: 'Big creatures', tool: 'Shovel', cost: 1200, objects: [
+    {id: 'w1', name: 'Humpback whale', shape: 'whale', w: 4200, h: 1800, count: 900, mix: [60, 26, 12, 2]},
+    {id: 'w2', name: 'Whale shark', shape: 'shark', w: 4200, h: 1600, count: 850, mix: [55, 30, 13, 2]}]},
+  {name: 'Ships', tool: 'Hull scraper', cost: 40000, objects: [
+    {id: 's1', name: 'Abandoned trawler', shape: 'boat', w: 4000, h: 1500, count: 1000, mix: [50, 30, 18, 2], hull: ['#8a2f27', '#5e1f1a'], deck: '#24384a'},
+    {id: 's2', name: 'Rusting freighter', shape: 'boat', w: 6000, h: 1900, count: 1800, mix: [42, 34, 22, 2], hull: ['#4a2c22', '#2a1712'], deck: '#3b3f44'}]},
 ];
-// 升级：价格 = base × grow^等级
+const MULT = s => 20 ** s;
 const UPS = {
   width: {name: 'Blade width', desc: l => `Scrape radius ${toolR(l) | 0}`, base: 10, grow: 1.6, max: 20},
-  power: {name: 'Power', desc: l => `Breaks ${['', 'Common + Gold', 'Hard shells', 'Hard shells', 'Old barnacles', 'Old barnacles', 'Everything'][Math.min(l, 6)]}`, base: 0, costs: [0, 40, 160, 420, 1100, 3000], max: 6},
+  power: {name: 'Power', desc: l => `Breaks ${['', 'white + gold', 'grey hard shells', 'grey hard shells', 'big brown ones', 'big brown ones', 'everything'][Math.min(l, 6)]}`, costs: [0, 40, 160, 420, 1100, 3000], max: 6},
   speed: {name: 'Speed', desc: l => `Scrape force ×${speedMul(l).toFixed(2)}`, base: 15, grow: 1.6, max: 25},
 };
 const toolR = l => 20 * (1 + 0.18 * (l - 1));
 const speedMul = l => 1 + 0.3 * (l - 1);
-const HP_PER_R = 7, GRAV = 2200, COMBO_WIN = 0.7;
+const HP_PER_R = 7, GRAV = 2200, COMBO_WIN = 0.7, DONE_AT = 0.97;
+const objById = id => { for (const s of SCALES) for (const o of s.objects) if (o.id === id) return o; };
+const scaleOf = id => SCALES.findIndex(s => s.objects.some(o => o.id === id));
 
 // =========================== 存档 ===========================
-let S = {money: 0, lv: {width: 1, power: 1, speed: 1}, scene: 0, removed: '', total: 0};
-try { const t = JSON.parse(localStorage.getItem('barnacle-v2') || 'null'); if (t && t.lv) S = Object.assign(S, t); } catch (e) {}
+const fresh = () => ({money: 0, scale: 0, lv: {width: 1, power: 1, speed: 1}, cur: 't1', prog: {}, tot: {}, done: {}});
+let S = fresh();
+try { const t = JSON.parse(localStorage.getItem('barnacle-v3') || 'null'); if (t && t.lv && t.prog) S = Object.assign(fresh(), t); } catch (e) {}
 let saveT = 0;
-function save() { try { localStorage.setItem('barnacle-v2', JSON.stringify(S)); } catch (e) {} }
+function save() { try { localStorage.setItem('barnacle-v3', JSON.stringify(S)); } catch (e) {} }
 
 // =========================== 画布与相机 ===========================
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
@@ -94,14 +119,14 @@ function resize() {
   cv.width = W * dpr; cv.height = H * dpr;
 }
 const toWorld = (sx, sy) => ({x: (sx - W / 2) / cam.z + cam.x, y: (sy - H / 2) / cam.z + cam.y});
-const fitZ = () => Math.min(W / (scene.w * 1.05), H / (scene.h * 1.1));
+const fitZ = () => Math.min(W / (obj.w * 1.05), H / (obj.h * 1.15));
+const startZ = () => Math.max(fitZ(), Math.min(1, Math.max(W, 360) / 460));
 function clampCam() {
   cam.z = Math.max(fitZ() * 0.9, Math.min(cam.z, 2.5));
-  cam.x = Math.max(0, Math.min(scene.w, cam.x));
-  cam.y = Math.max(0, Math.min(scene.h, cam.y));
+  cam.x = Math.max(0, Math.min(obj.w, cam.x));
+  cam.y = Math.max(0, Math.min(obj.h, cam.y));
 }
 
-// =========================== 随机数（带种子，存档后能还原场景） ===========================
 function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function inPoly(x, y, p) {
   let ins = false;
@@ -111,63 +136,99 @@ function inPoly(x, y, p) {
   }
   return ins;
 }
+const ellPts = (cx, cy, rx, ry, n = 72) => Array.from({length: n}, (_, i) => ({x: cx + Math.cos(6.2832 * i / n) * rx, y: cy + Math.sin(6.2832 * i / n) * ry}));
+
+// =========================== 画对象（只有 poly 里面能长藤壶，鳍、头、尾巴不能刮） ===========================
+function paintObject(g, o, R) {
+  const {w, h} = o;
+  const ell = (x, y, a, b, rot, fill) => { g.fillStyle = fill; g.beginPath(); g.ellipse(x, y, a, b, rot, 0, 6.2832); g.fill(); };
+  const path = p => { g.beginPath(); p.forEach((q, i) => i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)); g.closePath(); };
+  let poly;
+  if (o.shape === 'turtle') {
+    const cx = w / 2, cy = h * 0.54, rx = w * 0.33, ry = h * 0.36;
+    // 头和四只鳍
+    ell(cx - rx - 60, cy - ry * 0.35, 320, 115, -0.5, o.skin); ell(cx + rx + 60, cy - ry * 0.35, 320, 115, 0.5, o.skin);
+    ell(cx - rx * 0.72, cy + ry * 0.86, 190, 85, 0.7, o.skin); ell(cx + rx * 0.72, cy + ry * 0.86, 190, 85, -0.7, o.skin);
+    ell(cx, cy - ry - 110, 150, 190, 0, o.skin);
+    g.fillStyle = 'rgba(0,0,0,.12)'; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(cx + (R() - .5) * 260, cy - ry - 110 + (R() - .5) * 300, 10 + R() * 18, 0, 6.2832); g.fill(); }
+    ell(cx - 62, cy - ry - 170, 20, 22, 0, '#16160f'); ell(cx + 62, cy - ry - 170, 20, 22, 0, '#16160f');
+    poly = ellPts(cx, cy, rx, ry);
+    path(poly); g.fillStyle = o.shell[0]; g.fill(); g.lineWidth = 16; g.strokeStyle = o.shell[1]; g.stroke();
+    g.save(); path(poly); g.clip();
+    if (o.mottled) for (let i = 0; i < 160; i++) { g.fillStyle = `rgba(${R() < .5 ? '240,190,110' : '60,30,10'},.22)`; g.beginPath(); g.ellipse(cx + (R() - .5) * rx * 2, cy + (R() - .5) * ry * 2, 30 + R() * 70, 12 + R() * 30, R() * 3, 0, 6.2832); g.fill(); }
+    g.strokeStyle = o.shell[1]; g.lineWidth = 12;
+    g.beginPath(); g.ellipse(cx, cy, rx * 0.82, ry * 0.84, 0, 0, 6.2832); g.stroke();   // 边缘一圈小盾片
+    for (let i = 0; i < 24; i++) { const a = 6.2832 * i / 24; g.beginPath(); g.moveTo(cx + Math.cos(a) * rx * 0.82, cy + Math.sin(a) * ry * 0.84); g.lineTo(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); g.stroke(); }
+    const hex = (x, y, s) => { g.beginPath(); for (let k = 0; k < 6; k++) { const a = 6.2832 * k / 6 + 0.5236; k ? g.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s * 1.1) : g.moveTo(x + Math.cos(a) * s, y + Math.sin(a) * s * 1.1); } g.closePath(); g.stroke(); };
+    for (let k = -2; k <= 2; k++) hex(cx, cy + k * ry * 0.3, rx * 0.17);                      // 中间一列
+    for (let k = -1.5; k <= 1.5; k++) { hex(cx - rx * 0.42, cy + k * ry * 0.33, rx * 0.2); hex(cx + rx * 0.42, cy + k * ry * 0.33, rx * 0.2); }
+    g.restore();
+  } else if (o.shape === 'whale' || o.shape === 'shark') {
+    const shark = o.shape === 'shark', cx = w * 0.42, cy = h * 0.5, rx = w * 0.38, ry = h * (shark ? 0.27 : 0.32);
+    const body = shark ? '#3d5668' : '#36424f', fin = shark ? '#33495a' : '#2c3640';
+    // 尾巴
+    g.fillStyle = fin; g.beginPath(); g.moveTo(cx + rx * 0.92, cy - ry * 0.25); g.quadraticCurveTo(w * 0.93, cy - h * 0.42, w * 0.985, cy - h * 0.44); g.quadraticCurveTo(w * 0.9, cy, w * 0.985, cy + h * 0.44); g.quadraticCurveTo(w * 0.93, cy + h * 0.42, cx + rx * 0.92, cy + ry * 0.25); g.closePath(); g.fill();
+    if (shark) { g.beginPath(); g.moveTo(cx + rx * 0.05, cy - ry * 0.9); g.lineTo(cx + rx * 0.3, cy - ry * 1.55); g.lineTo(cx + rx * 0.42, cy - ry * 0.85); g.closePath(); g.fill(); }
+    // 胸鳍（座头鲸的又长又白）
+    g.save(); g.translate(cx - rx * 0.45, cy + ry * 0.7); g.rotate(shark ? 0.6 : 0.35);
+    ell(shark ? 160 : 330, 0, shark ? 230 : 460, shark ? 70 : 95, 0, shark ? fin : '#c9cfd3'); g.restore();
+    poly = ellPts(cx, cy, rx, ry);
+    path(poly);
+    const gr = g.createLinearGradient(0, cy - ry, 0, cy + ry);
+    gr.addColorStop(0, body); gr.addColorStop(0.6, body); gr.addColorStop(1, shark ? '#9fb2bd' : '#6d7a86');
+    g.fillStyle = gr; g.fill(); g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.35)'; g.stroke();
+    g.save(); path(poly); g.clip();
+    if (shark) {   // 鲸鲨的白点和格纹
+      g.fillStyle = 'rgba(235,240,245,.75)';
+      for (let x = cx - rx; x < cx + rx; x += 120) for (let y = cy - ry; y < cy + ry * 0.4; y += 110) { g.beginPath(); g.arc(x + (R() - .5) * 40, y + (R() - .5) * 40, 14 + R() * 10, 0, 6.2832); g.fill(); }
+      g.strokeStyle = 'rgba(235,240,245,.25)'; g.lineWidth = 8;
+      for (let x = cx - rx; x < cx + rx; x += 240) { g.beginPath(); g.moveTo(x, cy - ry); g.lineTo(x + 60, cy + ry * 0.4); g.stroke(); }
+    } else {       // 座头鲸腹部的褶沟
+      g.strokeStyle = 'rgba(220,225,230,.35)'; g.lineWidth = 9;
+      for (let k = 0; k < 9; k++) { const y = cy + ry * (0.35 + k * 0.08); g.beginPath(); g.moveTo(cx - rx * 0.95, y); g.quadraticCurveTo(cx - rx * 0.2, y + 30, cx + rx * 0.25, y - 20); g.stroke(); }
+      g.fillStyle = 'rgba(0,0,0,.18)'; for (let i = 0; i < 26; i++) { g.beginPath(); g.arc(cx - rx * 0.85 + R() * rx * 0.3, cy - ry * 0.4 + R() * ry * 0.6, 12 + R() * 16, 0, 6.2832); g.fill(); }
+    }
+    g.restore();
+    ell(cx - rx * 0.72, cy + ry * 0.05, 26, 22, 0, '#0d1114');   // 眼睛（在身体里，可能被藤壶盖住）
+  } else {   // 船体侧面：平甲板、尖船头、弧形船底
+    const top = h * 0.08, bot = h * 0.94, sx = w * 0.03, bx = w * 0.97;
+    poly = [{x: sx, y: top}, {x: bx - w * 0.06, y: top}];
+    for (let i = 1; i <= 10; i++) { const t = i / 10; poly.push({x: bx - w * 0.06 + w * 0.06 * Math.sin(t * 1.4), y: top + (bot * 0.55 - top) * t}); }
+    for (let i = 1; i <= 24; i++) { const t = i / 24; poly.push({x: bx - (bx - sx - w * 0.04) * t, y: bot * 0.55 + (bot - bot * 0.55) * Math.sin(t * 1.5708) ** 0.6}); }
+    poly.push({x: sx + w * 0.01, y: bot * 0.7});
+    path(poly);
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, o.deck); gr.addColorStop(0.3, o.deck); gr.addColorStop(0.31, '#d9d3c4'); gr.addColorStop(0.34, '#d9d3c4'); gr.addColorStop(0.35, o.hull[0]); gr.addColorStop(1, o.hull[1]);
+    g.fillStyle = gr; g.fill(); g.lineWidth = 12; g.strokeStyle = '#140f0e'; g.stroke();
+    g.save(); path(poly); g.clip();
+    for (let i = 0; i < 20; i++) { g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(w * (0.05 + i * 0.047), 0, 5, h); }
+    for (let i = 0; i < 260; i++) { g.fillStyle = R() < .5 ? 'rgba(60,90,40,.18)' : 'rgba(150,80,30,.16)'; g.beginPath(); g.ellipse(R() * w, h * (0.3 + R() * 0.7), 10 + R() * 50, 4 + R() * 12, 0, 0, 6.2832); g.fill(); }
+    g.restore();
+  }
+  return poly;
+}
 
 // =========================== 场景生成 ===========================
-let round = 1, scene, poly = [], bars = [], grid = new Map(), surface, sctx, SURF = 0.5;
-const CELL = 100;
-function cellKey(cx, cy) { return cx * 100000 + cy; }
-
+let obj, poly = [], bars = [], grid = new Map(), surface, sctx;
+const CELL = 100, SURF = 0.5;
+const cellKey = (cx, cy) => cx * 100000 + cy;
 function buildScene() {
-  scene = SCENES[S.scene % SCENES.length];
-  round = Math.floor(S.scene / SCENES.length) + 1;  // 三关打完从头再来，每轮藤壶更硬、更值钱
-  const R = rng(1000 + S.scene * 77), {w, h} = scene;
-  poly = [];
-  if (scene.shape === 'rock') {
-    const ph = R() * 6.28, n = 72, base = w * 0.44;
-    for (let i = 0; i < n; i++) {
-      const a = 6.2832 * i / n, r = base * (1 + 0.08 * Math.sin(3 * a + ph) + 0.05 * Math.sin(5 * a + ph * 2) + (R() - 0.5) * 0.03);
-      poly.push({x: w / 2 + Math.cos(a) * r, y: h / 2 + Math.sin(a) * r});
-    }
-  } else {  // 船体侧面：平甲板、尖船头、弧形船底
-    const top = h * 0.08, bot = h * 0.94, sx = w * 0.03, bx = w * 0.97;
-    poly.push({x: sx, y: top}, {x: bx - w * 0.06, y: top});
-    for (let i = 1; i <= 10; i++) { const t = i / 10; poly.push({x: bx - w * 0.06 + w * 0.06 * Math.sin(t * 1.4), y: top + (bot * 0.55 - top) * t}); }
-    for (let i = 1; i <= 24; i++) { const t = i / 24; poly.push({x: bx - (bx - sx - w * 0.04) * t, y: bot * 0.55 + (bot - bot * 0.55) * Math.sin(t * 3.1416 * 0.5) ** 0.6}); }
-    poly.push({x: sx + w * 0.01, y: bot * 0.7});
-  }
+  obj = objById(S.cur);
+  const sIdx = scaleOf(S.cur), R = rng(1000 + sIdx * 7919 + S.cur.charCodeAt(1) * 31), {w, h} = obj;
+  surface = document.createElement('canvas'); surface.width = w * SURF; surface.height = h * SURF;
+  sctx = surface.getContext('2d'); sctx.scale(SURF, SURF);
+  poly = paintObject(sctx, obj, R);
 
-  // 表面（礁石/船体 + 斑点 + 刮掉后的白印）画在一张离屏画布上，只画一次
-  surface = document.createElement('canvas');
-  surface.width = w * SURF; surface.height = h * SURF;
-  sctx = surface.getContext('2d');
-  sctx.scale(SURF, SURF);
-  sctx.beginPath(); poly.forEach((p, i) => i ? sctx.lineTo(p.x, p.y) : sctx.moveTo(p.x, p.y)); sctx.closePath();
-  if (scene.shape === 'rock') {
-    sctx.fillStyle = '#6b5e51'; sctx.fill(); sctx.lineWidth = 10; sctx.strokeStyle = '#3f352e'; sctx.stroke();
-    sctx.save(); sctx.clip();
-    for (let i = 0; i < 260; i++) { sctx.fillStyle = `rgba(${R() < .5 ? '84,74,64' : '128,115,100'},.45)`; sctx.beginPath(); sctx.arc(R() * w, R() * h, 6 + R() * 30, 0, 6.2832); sctx.fill(); }
-    sctx.restore();
-  } else {
-    const g = sctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, '#24384a'); g.addColorStop(0.3, '#24384a'); g.addColorStop(0.31, '#e9e4d8'); g.addColorStop(0.34, '#e9e4d8'); g.addColorStop(0.35, '#8a2f27'); g.addColorStop(1, '#5e1f1a');
-    sctx.fillStyle = g; sctx.fill(); sctx.lineWidth = 10; sctx.strokeStyle = '#1a1414'; sctx.stroke();
-    sctx.save(); sctx.clip();
-    for (let i = 0; i < 18; i++) { sctx.fillStyle = 'rgba(0,0,0,.08)'; sctx.fillRect(w * (0.05 + i * 0.05), 0, 4, h); }
-    for (let i = 0; i < 220; i++) { sctx.fillStyle = 'rgba(60,90,40,.18)'; sctx.beginPath(); sctx.ellipse(R() * w, h * (0.4 + R() * 0.6), 10 + R() * 40, 4 + R() * 10, 0, 0, 6.2832); sctx.fill(); }
-    sctx.restore();
-  }
-
-  // 藤壶：成片分布（老藤壶和硬壳会扎堆）
   bars = []; grid.clear();
-  const removed = new Set(S.scene === (S.sceneSaved ?? -1) && S.removed ? S.removed.split(',').map(x => parseInt(x, 36)) : []);
-  const mixSum = scene.mix.reduce((a, b) => a + b, 0);
-  const clusters = Array.from({length: 14}, () => ({x: R() * w, y: R() * h, t: 1 + (R() * 2 | 0)}));
+  const removed = new Set(S.prog[obj.id] ? S.prog[obj.id].split(',').map(x => parseInt(x, 36)) : []);
+  const mixSum = obj.mix.reduce((a, b) => a + b, 0);
+  const clusters = Array.from({length: 12}, () => ({x: R() * w, y: R() * h, t: 1 + (R() * 2 | 0)}));
   let id = 0;
-  for (let tries = 0; bars.length < scene.count && tries < scene.count * 40; tries++) {
+  for (let tries = 0; id < obj.count && tries < obj.count * 50; tries++) {
     const x = R() * w, y = R() * h;
     let pick = R() * mixSum, t = 0;
-    while (pick > scene.mix[t]) { pick -= scene.mix[t]; t++; }
-    for (const c of clusters) if (Math.hypot(c.x - x, c.y - y) < w * 0.08 && R() < 0.45) t = c.t;
+    while (pick > obj.mix[t]) { pick -= obj.mix[t]; t++; }
+    for (const c of clusters) if (Math.hypot(c.x - x, c.y - y) < Math.min(w, h) * 0.12 && R() < 0.45) t = c.t;
     const T = TYPES[t], r = T.r[0] + R() * (T.r[1] - T.r[0]);
     let ok = true;
     for (let k = 0; k < 6 && ok; k++) { const a = 6.2832 * k / 6; if (!inPoly(x + Math.cos(a) * r, y + Math.sin(a) * r, poly)) ok = false; }
@@ -176,30 +237,29 @@ function buildScene() {
     for (let i = cx - 1; i <= cx + 1 && ok; i++) for (let j = cy - 1; j <= cy + 1 && ok; j++)
       for (const o of grid.get(cellKey(i, j)) || []) if (Math.hypot(o.x - x, o.y - y) < (o.r + r) * 0.86) { ok = false; break; }
     if (!ok) continue;
-    const b = {id: id++, x, y, r, t, hpMax: r * HP_PER_R * T.hp * 1.6 ** (round - 1), rot: R() * 6.28, wx: 0, wy: 0, vx: 0, vy: 0, dead: false, flash: 0};
+    const b = {id: id++, x, y, r, t, hpMax: r * HP_PER_R * T.hp, rot: R() * 6.28, wx: 0, wy: 0, vx: 0, vy: 0, dead: false, flash: 0};
     b.hp = b.hpMax;
     const k = cellKey(cx, cy);
     if (!grid.has(k)) grid.set(k, []);
     grid.get(k).push(b);
     if (removed.has(b.id)) { b.dead = true; scar(b); } else bars.push(b);
   }
-  S.total = id; S.sceneSaved = S.scene;
-  // 镜头：一开始放大到能看清藤壶
-  cam.x = w / 2; cam.y = h / 2; cam.z = Math.min(1, Math.max(W, 360) / 460);
-  clampCam();
+  S.tot[obj.id] = id;
+  doneShown = !!S.done[obj.id];
+  cam.x = obj.w / 2; cam.y = obj.h / 2; cam.z = startZ(); clampCam();
+  debris.length = 0; bits.length = 0; pops.length = 0;
   updateHud();
 }
-
 function scar(b) {
   sctx.fillStyle = 'rgba(235,230,214,.35)'; sctx.beginPath(); sctx.arc(b.x, b.y, b.r * 0.95, 0, 6.2832); sctx.fill();
   sctx.strokeStyle = 'rgba(242,237,224,.6)'; sctx.lineWidth = 2; sctx.stroke();
 }
 
-// =========================== 藤壶贴图（每种预先画一张，之后只贴图） ===========================
+// =========================== 藤壶贴图 ===========================
 const SPR = 64, sprites = TYPES.map((T, i) => {
   const c = document.createElement('canvas'), s = SPR * 2.6; c.width = c.height = s;
   const g = c.getContext('2d'), x = s / 2, y = s / 2, r = SPR, [R, G, B] = T.col;
-  const col = m => `rgb(${R * m | 0},${G * m | 0},${B * m | 0})`;
+  const col = m => `rgb(${Math.min(255, R * m) | 0},${Math.min(255, G * m) | 0},${Math.min(255, B * m) | 0})`;
   const plates = i === 2 ? 7 : 6, n = plates * 2;
   g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.arc(x + r * .12, y + r * .2, r * 1.02, 0, 6.2832); g.fill();
   g.beginPath();
@@ -214,26 +274,25 @@ const SPR = 64, sprites = TYPES.map((T, i) => {
   return c;
 });
 
-// =========================== 声音（代码合成） ===========================
+// =========================== 声音（占位，代码合成） ===========================
 let ac = null, acBorn = 0; const buf = {};
-// iOS 切到别的 App 再回来时，AudioContext 会被系统“打断”，resume() 经常救不回来。
-// 所以：只要声音不在运行，就在下一次触摸时直接关掉旧的、重新建一个（必须在触摸事件里做才能解锁）。
 function initAudio() {
   if (ac && ac.state === 'running') return;
-  if (ac && performance.now() - acBorn < 1000) { ac.resume(); return; }  // 刚建好还在启动，别重复建
+  if (ac && performance.now() - acBorn < 1000) { ac.resume(); return; }
   if (ac) { try { ac.close(); } catch (_) {} ac = null; }
   acBorn = performance.now();
   try {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
     ac = new (window.AudioContext || window.webkitAudioContext)();
-    const rate = ac.sampleRate, mk = (sec, f) => { const n = rate * sec | 0, b = ac.createBuffer(1, n, rate), d = b.getChannelData(0); let st = {}; for (let i = 0; i < n; i++) d[i] = f(i / rate, st); return b; };
+    const rate = ac.sampleRate, mk = (sec, f) => { const n = rate * sec | 0, b = ac.createBuffer(1, n, rate), d = b.getChannelData(0); const st = {}; for (let i = 0; i < n; i++) d[i] = f(i / rate, st); return b; };
     const N = () => Math.random() * 2 - 1;
     buf.pop = mk(.14, (t, s) => { s.p = (s.p || 0) + 6.2832 * (60 + 160 * Math.exp(-t * 30)) / rate; return Math.sin(s.p) * Math.exp(-t * 35) * .75 + N() * Math.exp(-t * 140) * .55 + N() * Math.exp(-Math.abs(t - .018) * 400) * .6; });
     buf.scr = mk(.04, (t, s) => { const n = N(), o = (n - (s.p || 0)) * .35 * Math.exp(-t * 80); s.p = n; return o; });
     buf.clang = mk(.35, t => (Math.sin(6.2832 * 1240 * t) * .5 + Math.sin(6.2832 * 1870 * t) * .35 + Math.sin(6.2832 * 2960 * t) * .2) * Math.exp(-t * 14) * .6 + N() * Math.exp(-t * 200) * .3);
     buf.coin = mk(.22, t => Math.sin(6.2832 * (t < .07 ? 988 : 1319) * t) * Math.exp(-((t < .07 ? t : t - .07)) * 18) * .4);
     buf.buy = mk(.3, t => Math.sin(6.2832 * (523 + 500 * t) * t) * Math.exp(-t * 8) * .35);
-    const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, rate); s.connect(ac.destination); s.start();  // 静音样本，解锁
+    buf.whoosh = mk(1.6, (t, s) => { const n = N(); s.p = (s.p || 0) * .97 + n * .03; return s.p * 6 * Math.sin(Math.PI * t / 1.6) ** 2; });
+    const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, rate); s.connect(ac.destination); s.start();
     ac.onstatechange = sndState;
     if (ac.state !== 'running') ac.resume();
   } catch (e) { ac = null; }
@@ -254,17 +313,20 @@ function play(name, rate = 1, vol = .7) {
 
 // =========================== 输入：单指刮，双指缩放/移动 ===========================
 const pts = new Map();
-let scraping = false, last = null, tool = null, pinch = null, hintEl = document.getElementById('hint');
+let scraping = false, last = null, tool = null, pinch = null;
+const hintEl = document.getElementById('hint');
 const sp = e => { const r = cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
 cv.addEventListener('pointerdown', e => {
-  e.preventDefault(); initAudio(); hintEl.hidden = true;
+  e.preventDefault(); hintEl.hidden = true;
+  if (trans) return;
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   pts.set(e.pointerId, sp(e));
   if (e.button === 1 || e.button === 2 || pts.size >= 2) { scraping = false; tool = null; startPinch(); }
-  else { scraping = true; last = toWorld(...Object.values(sp(e))); tool = last; }
+  else { scraping = true; const p = sp(e); last = toWorld(p.x, p.y); tool = last; }
 });
 cv.addEventListener('pointermove', e => {
-  if (!pts.has(e.pointerId)) { tool = toWorld(...Object.values(sp(e))); return; }
+  if (trans) return;
+  if (!pts.has(e.pointerId)) { if (e.pointerType === 'mouse') { const p = sp(e); tool = toWorld(p.x, p.y); } return; }
   e.preventDefault();
   pts.set(e.pointerId, sp(e));
   if (pinch) { movePinch(); return; }
@@ -273,12 +335,12 @@ cv.addEventListener('pointermove', e => {
   for (const ev of evs.length ? evs : [e]) { const p = sp(ev), w = toWorld(p.x, p.y); scrape(last, w); last = w; }
   tool = last;
 });
-const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { scraping = false; initAudio(); } };
+const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) { scraping = false; if (e.pointerType !== 'mouse') tool = null; } };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('contextmenu', e => e.preventDefault());
 function startPinch() {
   const a = [...pts.values()], c = a.length > 1 ? {x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2} : a[0];
-  pinch = {c, d: a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0, z: cam.z, w: toWorld(c.x, c.y)};
+  pinch = {d: a.length > 1 ? Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) : 0, z: cam.z, w: toWorld(c.x, c.y)};
 }
 function movePinch() {
   const a = [...pts.values()], c = a.length > 1 ? {x: (a[0].x + a[1].x) / 2, y: (a[0].y + a[1].y) / 2} : a[0];
@@ -288,18 +350,18 @@ function movePinch() {
   clampCam();
 }
 cv.addEventListener('wheel', e => {
-  e.preventDefault();
+  e.preventDefault(); if (trans) return;
   const p = sp(e), w0 = toWorld(p.x, p.y);
   cam.z *= Math.exp(-e.deltaY * 0.0015); clampCam();
   cam.x = w0.x - (p.x - W / 2) / cam.z; cam.y = w0.y - (p.y - H / 2) / cam.z; clampCam();
 }, {passive: false});
-// 防止 iOS Safari 整页缩放
-document.addEventListener('touchmove', e => { if (!e.target.closest('#panel')) e.preventDefault(); }, {passive: false});
+document.addEventListener('touchmove', e => { if (!e.target.closest('#scroll')) e.preventDefault(); }, {passive: false});
 for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => e.preventDefault(), {passive: false});
 document.addEventListener('dblclick', e => e.preventDefault(), {passive: false});
+for (const ev of ['pointerdown', 'touchend', 'click']) document.addEventListener(ev, () => initAudio(), true);
 
 // =========================== 刮 ===========================
-let scratchCd = 0, clangCd = 0, combo = 0, comboT = 0, shake = 0, freezeUntil = 0;
+let scratchCd = 0, clangCd = 0, combo = 0, comboT = 0, shake = 0, freezeUntil = 0, doneShown = false, trans = null;
 const debris = [], bits = [], pops = [];
 function segDist(px, py, a, b) {
   const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
@@ -315,8 +377,7 @@ function scrape(a, b) {
   let hit = false, blocked = null;
   for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) for (const bn of grid.get(cellKey(i, j)) || []) {
     if (bn.dead || segDist(bn.x, bn.y, a, b) > bn.r + R) continue;
-    const T = TYPES[bn.t];
-    if (S.lv.power < T.req) { blocked = bn; bn.vx += ux * 40; bn.vy += uy * 40; continue; }
+    if (S.lv.power < TYPES[bn.t].req) { blocked = bn; bn.vx += ux * 40; bn.vy += uy * 40; continue; }
     hit = true;
     const dmg = Math.min(len, 80) * speedMul(S.lv.speed);
     bn.hp -= dmg; bn.vx += ux * Math.min(dmg, 80) * 9; bn.vy += uy * Math.min(dmg, 80) * 9;
@@ -343,14 +404,14 @@ function pop(bn, ux, uy) {
   const now = performance.now();
   play('pop', (1 + Math.min(combo, 12) * 0.05) * (0.95 + Math.random() * .1) * (bn.t === 2 ? 0.75 : 1), 0.7);
   if (bn.t === 3) play('coin', 1, 0.6);
-  if (now > freezeUntil + 120) freezeUntil = now + 30 + Math.min(bn.r, 40) / 40 * 30;  // 顿帧，连续刮时不叠加
+  if (now > freezeUntil + 120) freezeUntil = now + 30 + Math.min(bn.r, 40) / 40 * 30;
   shake = Math.min(Math.max(shake, 3 + bn.r * 0.18), 12);
   try { if (navigator.vibrate) navigator.vibrate(12); } catch (_) {}
-  const mult = 1 + Math.floor(Math.min(combo, 50) / 10) * 0.5;  // 连击 10 / 20 / 30… 收益 ×1.5 / ×2 / ×2.5
-  const gain = Math.round(T.pay * mult * 2 ** (round - 1));
+  const mult = 1 + Math.floor(Math.min(combo, 50) / 10) * 0.5;
+  const gain = Math.round(T.pay * mult * MULT(scaleOf(obj.id)));
   S.money += gain;
-  addPop(cx, cy, combo >= 10 ? `+$${gain}  x${combo}` : `+$${gain}`, bn.t === 3 ? 34 : 24, bn.t === 3 ? '#ffe36b' : combo >= 10 ? '#ffd84d' : '#fff');
-  S.removed = (S.removed ? S.removed + ',' : '') + bn.id.toString(36);
+  addPop(cx, cy, combo >= 10 ? `+$${fmt(gain)}  x${combo}` : `+$${fmt(gain)}`, bn.t === 3 ? 34 : 24, bn.t === 3 ? '#ffe36b' : combo >= 10 ? '#ffd84d' : '#fff');
+  S.prog[obj.id] = (S.prog[obj.id] ? S.prog[obj.id] + ',' : '') + bn.id.toString(36);
   updateHud(); saveT = 1;
 }
 
@@ -367,53 +428,81 @@ function addPop(x, y, text, size, color) { pops.push({x, y, text, size, color, l
 
 // =========================== 界面 ===========================
 const $ = id => document.getElementById(id);
-const cost = k => { const U = UPS[k], l = S.lv[k]; return U.costs ? U.costs[l] : Math.round(U.base * U.grow ** (l - 1)); };
+const cost = k => { const U = UPS[k], l = S.lv[k], base = U.costs ? U.costs[l] : Math.round(U.base * U.grow ** (l - 1)); return base * MULT(S.scale); };
 const maxed = k => S.lv[k] >= UPS[k].max;
-const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+const fmt = n => n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(1) + 'k' : String(Math.round(n));
+const pctOf = id => { const tot = S.tot[id], rem = S.prog[id] ? S.prog[id].split(',').length : 0; return tot ? rem / tot : 0; };
+const doneInScale = s => SCALES[s].objects.filter(o => S.done[o.id]).length;
+const nextTool = () => SCALES[S.scale + 1];
+const canTool = () => nextTool() && doneInScale(S.scale) >= 2 && S.money >= nextTool().cost;
 function updateHud() {
   $('money').textContent = '$' + fmt(S.money);
-  const p = S.total ? (1 - bars.length / S.total) * 100 : 0;
-  $('sname').textContent = scene.name + (round > 1 ? ' · Round ' + round : ''); $('pct').textContent = (p >= 99.5 ? 100 : p | 0) + '%'; $('fill').style.width = p + '%';
-  $('updot').hidden = !Object.keys(UPS).some(k => !maxed(k) && S.money >= cost(k));
+  const p = S.tot[obj.id] ? (1 - bars.length / S.tot[obj.id]) * 100 : 0;
+  $('sname').textContent = obj.name; $('pct').textContent = (p >= 99.5 ? 100 : p | 0) + '%'; $('fill').style.width = p + '%';
+  $('updot').hidden = !(canTool() || Object.keys(UPS).some(k => !maxed(k) && S.money >= cost(k)));
   if ($('panel').classList.contains('open')) renderPanel();
 }
 function renderPanel() {
+  const sc = SCALES[S.scale];
+  $('jobsTitle').textContent = `JOBS · ${sc.name.toUpperCase()} · ${doneInScale(S.scale)}/${sc.objects.length} DONE`;
+  $('jobs').innerHTML = sc.objects.map(o => {
+    const here = o.id === obj.id, p = pctOf(o.id);
+    return `<div class="row"><div><b>${o.name}</b><small>${S.done[o.id] ? '<span class="ok">Clean ✓</span>' : S.tot[o.id] ? (p * 100 | 0) + '% clean' : 'Not started'}</small></div><button class="go" data-job="${o.id}" ${here ? 'disabled' : ''}>${here ? 'Here' : 'Go'}</button></div>`;
+  }).join('');
   $('rows').innerHTML = Object.entries(UPS).map(([k, U]) => {
     const l = S.lv[k], m = maxed(k), c = m ? 0 : cost(k);
     return `<div class="row"><div><b>${U.name} · Lv ${l}</b><small>${U.desc(l)}${m ? '' : ' → ' + U.desc(l + 1)}</small></div><button data-k="${k}" ${m || S.money < c ? 'disabled' : ''}>${m ? 'MAX' : '$' + fmt(c)}</button></div>`;
   }).join('');
-  const done = S.total && bars.length / S.total < 0.03;
-  $('next').style.display = done ? 'block' : 'none';
+  const nt = nextTool();
+  $('tool').innerHTML = nt
+    ? `<div class="row"><div><b>${nt.tool}</b><small>Opens ${nt.name.toLowerCase()} · needs 2 clean jobs (${Math.min(doneInScale(S.scale), 2)}/2). Upgrades restart at Lv 1.</small></div><button id="buyTool" ${canTool() ? '' : 'disabled'}>$${fmt(nt.cost)}</button></div>`
+    : `<div class="row"><div><b>More scales coming soon</b><small>Underwater city and the four oceans are next in the design.</small></div></div>`;
 }
-$('rows').addEventListener('click', e => {
-  const k = e.target.closest('button')?.dataset.k; if (!k || maxed(k) || S.money < cost(k)) return;
-  initAudio(); S.money -= cost(k); S.lv[k]++; play('buy'); save(); updateHud(); renderPanel();
+$('scroll').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.dataset.k) {
+    const k = b.dataset.k; if (maxed(k) || S.money < cost(k)) return;
+    S.money -= cost(k); S.lv[k]++; play('buy'); save(); updateHud(); renderPanel();
+  } else if (b.dataset.job) {
+    S.cur = b.dataset.job; save(); buildScene(); $('panel').classList.remove('open');
+  } else if (b.id === 'buyTool' && canTool()) {
+    const nt = nextTool(); S.money -= nt.cost; $('panel').classList.remove('open'); scaleUp();
+  }
 });
-$('snd').addEventListener('click', e => { e.stopPropagation(); if (ac) { try { ac.close(); } catch (_) {} ac = null; acBorn = 0; } initAudio(); setTimeout(() => play('pop', 1, .9), 60); });
-$('up').addEventListener('click', () => { initAudio(); $('panel').classList.add('open'); renderPanel(); });
+$('up').addEventListener('click', () => { $('panel').classList.add('open'); renderPanel(); });
 $('close').addEventListener('click', () => $('panel').classList.remove('open'));
-$('fit').addEventListener('click', () => { const zoomedOut = cam.z <= fitZ() * 1.05; cam.z = zoomedOut ? Math.min(1, W / 460) : fitZ(); cam.x = scene.w / 2; cam.y = scene.h / 2; clampCam(); $('fit').textContent = zoomedOut ? 'Zoom out' : 'Zoom in'; });
+$('fit').addEventListener('click', () => { const out = cam.z <= fitZ() * 1.05; cam.z = out ? startZ() : fitZ(); cam.x = obj.w / 2; cam.y = obj.h / 2; clampCam(); $('fit').textContent = out ? 'Zoom out' : 'Zoom in'; });
 let resetArm = 0;
 $('reset').addEventListener('click', () => {
   if (Date.now() - resetArm > 3000) { resetArm = Date.now(); $('reset').textContent = 'Tap again to reset everything'; setTimeout(() => $('reset').textContent = 'Reset all progress (testing)', 3000); return; }
-  S = {money: 0, lv: {width: 1, power: 1, speed: 1}, scene: 0, removed: '', total: 0};
-  save(); doneShown = false; buildScene(); $('reset').textContent = 'Reset all progress (testing)'; $('panel').classList.remove('open');
+  S = fresh(); save(); buildScene(); $('reset').textContent = 'Reset all progress (testing)'; $('panel').classList.remove('open');
 });
-$('next').addEventListener('click', () => { doneShown = false; S.scene++; S.removed = ''; save(); buildScene(); $('panel').classList.remove('open'); hintEl.hidden = true; addPop(scene.w / 2, scene.h / 2, scene.name + '!', 60, '#8ef0c8'); });
+
+// =========================== 尺度切换：镜头拉远，旧对象缩成新对象上的一个小点 ===========================
+function scaleUp() {
+  const old = {surface, w: obj.w, h: obj.h, x: cam.x, y: cam.y, z: cam.z};
+  S.scale++; S.lv = {width: 1, power: 1, speed: 1}; S.cur = SCALES[S.scale].objects[0].id; save();
+  buildScene();
+  trans = {t: 0, old, endZ: cam.z};
+  const sc = SCALES[S.scale];
+  $('bn1').textContent = `SCALE ${S.scale + 1}`; $('bn2').textContent = sc.name; $('bn3').textContent = `New tool: ${sc.tool}`;
+  hintEl.hidden = true;
+  $('banner').classList.add('on'); setTimeout(() => $('banner').classList.remove('on'), 3000);
+  play('whoosh', 1, .8); play('buy', .7, .6);
+}
 
 // =========================== 主循环 ===========================
-let lastT = performance.now(), doneShown = false;
+let lastT = performance.now();
 function frame(now) {
-  let dt = Math.min((now - lastT) / 1000, 0.05); lastT = now;
-  const frozen = now < freezeUntil, gdt = frozen ? 0 : dt;
+  const dt = Math.min((now - lastT) / 1000, 0.05); lastT = now;
+  const gdt = now < freezeUntil ? 0 : dt;
   scratchCd -= dt; clangCd -= dt; comboT -= gdt;
   if (saveT && (saveT -= dt) <= 0) { saveT = 0; save(); }
-  // 只更新屏幕内的藤壶晃动
   const v0 = toWorld(0, 0), v1 = toWorld(W, H);
   for (const b of bars) {
     if (b.flash > 0) b.flash -= dt;
-    if (b.x < v0.x - 60 || b.x > v1.x + 60 || b.y < v0.y - 60 || b.y > v1.y + 60) continue;
     if (!b.vx && !b.vy && !b.wx && !b.wy) continue;
+    if (b.x < v0.x - 60 || b.x > v1.x + 60 || b.y < v0.y - 60 || b.y > v1.y + 60) continue;
     const loose = 1 - b.hp / b.hpMax, k = 900 * (1 - loose * .6);
     b.vx += (-b.wx * k - b.vx * 16) * gdt; b.vy += (-b.wy * k - b.vy * 16) * gdt;
     b.wx += b.vx * gdt; b.wy += b.vy * gdt;
@@ -426,20 +515,29 @@ function frame(now) {
   for (let i = pops.length - 1; i >= 0; i--) { const p = pops[i]; p.y -= 50 * dt / cam.z; p.life -= dt; if (p.life <= 0) pops.splice(i, 1); }
   let ox = 0, oy = 0;
   if (shake > .2) { ox = (Math.random() - .5) * 2 * shake; oy = (Math.random() - .5) * 2 * shake; shake *= Math.exp(-dt * 14); } else shake = 0;
-  if (!doneShown && S.total && bars.length / S.total < 0.03) { doneShown = true; addPop(cam.x, cam.y, 'Job done! Open Upgrades → Next job', 30, '#8ef0c8'); updateHud(); }
-  draw(ox, oy, v0, v1);
+  // 刮完一个对象：奖金 + 记入图鉴
+  if (!doneShown && S.tot[obj.id] && bars.length / S.tot[obj.id] <= 1 - DONE_AT) {
+    doneShown = true; S.done[obj.id] = true;
+    const bonus = 100 * MULT(scaleOf(obj.id)); S.money += bonus;
+    addPop(cam.x, cam.y - 40 / cam.z, `${obj.name} is clean!`, 30, '#8ef0c8');
+    addPop(cam.x, cam.y + 10 / cam.z, `Bonus +$${fmt(bonus)} · open Menu`, 22, '#ffd84d');
+    play('coin', .8, .7); save(); updateHud();
+  }
+  if (trans) { trans.t += dt; drawTransition(); if (trans.t > 3.4) trans = null; }
+  else draw(ox, oy, v0, v1);
   requestAnimationFrame(frame);
 }
 
-function draw(ox, oy, v0, v1) {
+function bg() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#12545f'); g.addColorStop(1, '#05262f');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function draw(ox, oy, v0, v1) {
+  bg();
   const z = cam.z;
   ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (W / 2 - cam.x * z + ox), dpr * (H / 2 - cam.y * z + oy));
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(surface, 0, 0, scene.w, scene.h);
-
+  ctx.drawImage(surface, 0, 0, obj.w, obj.h);
   for (const b of bars) {
     if (b.x < v0.x - 60 || b.x > v1.x + 60 || b.y < v0.y - 60 || b.y > v1.y + 60) continue;
     drawBar(b.x + b.wx, b.y + b.wy, b.r, b.rot, b.t, 1 - b.hp / b.hpMax, b.flash);
@@ -456,7 +554,28 @@ function draw(ox, oy, v0, v1) {
   }
   ctx.globalAlpha = 1;
 }
-
+// 0–1 秒：旧对象急速缩小；1–2.4 秒：新对象从远处拉到全景，旧对象变成中间的一个小点后淡出；2.4–3.4 秒：推近到可以刮的距离
+function drawTransition() {
+  bg();
+  const t = trans.t, o = trans.old, e = x => x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
+  const lerpLog = (a, b, u) => a * (b / a) ** u;
+  if (t < 1) {
+    const k = o.z * Math.exp(-4.2 * e(t));
+    ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * (W / 2 - o.x * k), dpr * (H / 2 - o.y * k));
+    ctx.drawImage(o.surface, 0, 0, o.w, o.h);
+    return;
+  }
+  const z = t < 2.4 ? lerpLog(fitZ() * 0.12, fitZ(), e((t - 1) / 1.4)) : lerpLog(fitZ(), trans.endZ, e(Math.min((t - 2.4) / 1, 1)));
+  ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (W / 2 - obj.w / 2 * z), dpr * (H / 2 - obj.h / 2 * z));
+  ctx.globalAlpha = Math.min(1, (t - 1) * 2.5);
+  ctx.drawImage(surface, 0, 0, obj.w, obj.h);
+  for (const b of bars) drawBar(b.x, b.y, b.r, b.rot, b.t, 0, 0);
+  ctx.globalAlpha = Math.max(0, 1 - (t - 1) * 0.8);
+  const dot = o.w * o.z * Math.exp(-4.2) / (fitZ() * 0.12);  // 旧对象在新尺度里的大小（固定在新世界里）
+  ctx.drawImage(o.surface, obj.w / 2 - dot / 2, obj.h / 2 - dot * o.h / o.w / 2, dot, dot * o.h / o.w);
+  ctx.globalAlpha = 1;
+  cam.x = obj.w / 2; cam.y = obj.h / 2; cam.z = z;
+}
 function drawBar(x, y, r, rot, t, dmg, flash) {
   const s = r / SPR, sz = sprites[t].width * s;
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
@@ -473,7 +592,7 @@ function drawBar(x, y, r, rot, t, dmg, flash) {
 
 addEventListener('resize', () => { resize(); clampCam(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
-for (const ev of ['pointerdown', 'touchend', 'click']) document.addEventListener(ev, () => initAudio(), true);
+$('snd').addEventListener('click', e => { e.stopPropagation(); if (ac) { try { ac.close(); } catch (_) {} ac = null; acBorn = 0; } initAudio(); setTimeout(() => play('pop', 1, .9), 60); });
 resize(); buildScene(); requestAnimationFrame(frame);
 }
 </script>
