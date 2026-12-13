@@ -18,7 +18,7 @@ canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;-w
 <body>
 <canvas id="c"></canvas>
 <div id="hud">Removed 0 · Reef 1</div>
-<div id="test"><button id="tS">Test sound</button><button id="tH">Test vibration</button><div id="st"></div></div>
+<div id="test"><button id="tS">Test sound</button><button id="tH">Test vibration</button><label style="display:flex;align-items:center;gap:6px;min-height:44px">Vibrate in game <input id="tN" type="checkbox" switch checked></label><div id="st"></div></div>
 <script>
 {
 // ---- 手感参数 ----
@@ -84,19 +84,21 @@ function newLevel() {
 
 function status() {
   const v = (navigator.userAgent.match(/OS (\d+)_(\d+)/) || []).slice(1).join('.');
-  stEl.textContent = `audio: ${ac ? ac.state : 'off'} · session: ${navigator.audioSession ? navigator.audioSession.type : 'n/a'} · vibrate API: ${navigator.vibrate ? 'yes' : 'no'}${v ? ' · iOS ' + v : ''} · framed: ${self !== top ? 'yes' : 'no'}`;
+  stEl.textContent = `audio: ${ac ? ac.state : 'off'} (stops ${interrupts}) · haptics fired ${hapCount} · session: ${navigator.audioSession ? navigator.audioSession.type : 'n/a'} · vibrate API: ${navigator.vibrate ? 'yes' : 'no'}${v ? ' · iOS ' + v : ''} · framed: ${self !== top ? 'yes' : 'no'}`;
 }
 document.getElementById('tS').addEventListener('click', () => { initAudio(); setTimeout(() => { play(popBuf, 1, 0.9); status(); }, 30); });
 document.getElementById('tH').addEventListener('click', () => { haptic(HAPTIC_MS); status(); });
+document.getElementById('tN').addEventListener('change', e => { hapOn = e.target.checked; });
 function updateHud() { hud.textContent = `Removed ${removed} · Reef ${level}`; }
 
 // ---- 音效（代码合成） ----
-let ac = null, popBuf = null, scrBuf = null;
+let ac = null, popBuf = null, scrBuf = null, interrupts = 0;
 function initAudio() {
   if (ac) { if (ac.state !== 'running') ac.resume().then(status, status); return; }
   try {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}  // iOS 17+：不受静音开关影响
     ac = new (window.AudioContext || window.webkitAudioContext)();
+    ac.onstatechange = () => { if (ac.state !== 'running') interrupts++; status(); };
     const rate = ac.sampleRate;
     let n = rate * 0.14 | 0; popBuf = ac.createBuffer(1, n, rate);
     let d = popBuf.getChannelData(0), ph = 0;
@@ -116,20 +118,27 @@ function initAudio() {
 }
 function play(buf, rate, vol) {
   if (!ac || !buf) return;
+  if (ac.state !== 'running') ac.resume();
   const s = ac.createBufferSource(), g = ac.createGain();
   s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol;
   s.connect(g).connect(ac.destination); s.start();
 }
 
 // ---- 震动：安卓 navigator.vibrate；iPhone Safari 用开关控件的系统触感 ----
+let hapL = null, hapCount = 0, hapOn = true;
 function haptic(ms) {
   try {
     if (navigator.vibrate) { navigator.vibrate(ms); return; }
-    const l = document.createElement('label'), i = document.createElement('input');
-    i.type = 'checkbox'; i.setAttribute('switch', '');
-    l.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
-    l.appendChild(i); document.body.appendChild(l); l.click();
-    setTimeout(() => l.remove(), 50);
+    if (!hapL) {  // 和 WebHaptics 库相同：label for= 一个 switch 开关，留在页面里（不能移出屏幕）
+      const i = document.createElement('input');
+      i.type = 'checkbox'; i.setAttribute('switch', ''); i.id = 'hapsw';
+      i.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:.01;pointer-events:none;margin:0';
+      hapL = document.createElement('label');
+      hapL.htmlFor = 'hapsw';
+      hapL.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:.01;pointer-events:none';
+      document.body.append(i, hapL);
+    }
+    hapL.click(); hapCount++;
   } catch (e) {}
 }
 
@@ -189,7 +198,7 @@ function pop(bn, ux, uy) {
   const now = performance.now();
   if (now > freezeUntil) freezeUntil = now + HITSTOP + Math.min(bn.r / k, 34) / 34 * 30;
   shake = Math.max(shake, (4 + bn.r / k * 0.22) * k);
-  haptic(HAPTIC_MS);
+  if (hapOn) haptic(HAPTIC_MS);
   removed++; updateHud();
   if (combo >= 3) addPop(cx, cy, 'x' + combo, (22 + Math.min(combo, 10) * 2.5) * k, '#ffd84d');
   else addPop(cx, cy, '+1', 22 * k, '#fff');
