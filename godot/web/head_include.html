@@ -1,0 +1,24 @@
+<script>
+// 网页版震动：安卓用 navigator.vibrate；iPhone Safari 不支持它，
+// 改为点击一个隐藏的 <input type="checkbox" switch>，Safari 会触发系统触感。
+(function () {
+  var label = null;
+  function ensure() {
+    if (label || !document.body) return;
+    label = document.createElement('label');
+    label.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;pointer-events:none;';
+    var input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('switch', '');
+    label.appendChild(input);
+    document.body.appendChild(label);
+  }
+  window.reefHaptic = function (ms) {
+    try {
+      if (navigator.vibrate) { navigator.vibrate(ms); return; }
+      ensure();
+      if (label) label.click();
+    } catch (e) {}
+  };
+})();
+</script>

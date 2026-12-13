@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Barnacle scraper</title>
+<meta name="claude:search" content="A small touch game where you swipe your finger across a rock to scrape barnacles off it. Each barnacle wobbles, cracks and pops off with a click sound, a brief freeze-frame, screen shake and phone vibration, and chained pops build a combo. Drawn on a teal underwater background with a brown rock covered in white barnacle shells. A satisfying, relaxing scraping or cleaning game prototype.">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#0b3c49;overflow:hidden;overscroll-behavior:none}
+canvas{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#hud{position:fixed;left:16px;top:max(12px,env(safe-area-inset-top));font:600 17px/1.3 system-ui,-apple-system,sans-serif;color:#fff;opacity:.9;pointer-events:none}
+#test{position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;font:14px system-ui,-apple-system,sans-serif;color:#cfe;padding:0 10px}
+#test button{font:600 15px system-ui,-apple-system,sans-serif;min-height:44px;padding:0 14px;border-radius:22px;border:0;background:rgba(255,255,255,.16);color:#fff}
+#st{width:100%;text-align:center;opacity:.8}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">Removed 0 · Reef 1</div>
+<div id="test"><button id="tS">Test sound</button><button id="tH">Test vibration</button><div id="st"></div></div>
+<script>
+{
+// ---- 手感参数 ----
+const TOOL = 26, HP_PER_R = 7, MAX_DMG = 70, GRAV = 2200, COMBO_WIN = 0.7, HITSTOP = 35, HAPTIC_MS = 15;
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const hud = document.getElementById('hud'), stEl = document.getElementById('st');
+let W = 0, H = 0, k = 1, dpr = 1, rc = {x:0, y:0};
+let rock = [], spots = [], scars = [], bars = [], debris = [], bits = [], pops = [];
+let touching = false, tp = {x:0, y:0}, lp = {x:0, y:0};
+let removed = 0, level = 1, combo = 0, comboT = 0, shake = 0, scratchCd = 0, hint = true, freezeUntil = 0;
+const R = (a, b) => a + Math.random() * (b - a);
+
+function resize() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  k = Math.min(W / 420, H / 760);
+  rc = {x: W / 2, y: H * 0.55};
+}
+
+function inPoly(x, y, p) {
+  let ins = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const a = p[i], b = p[j];
+    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) ins = !ins;
+  }
+  return ins;
+}
+
+function newLevel() {
+  const base = Math.min(W * 0.44, H * 0.3), ph = Math.random() * 6.28, n = 56;
+  rock = [];
+  for (let i = 0; i < n; i++) {
+    const a = 6.2832 * i / n;
+    const r = base * (1 + 0.08 * Math.sin(3 * a + ph) + 0.05 * Math.sin(5 * a + ph * 2) + R(-0.02, 0.02));
+    rock.push({x: Math.cos(a) * r * 1.05, y: Math.sin(a) * r * 1.3});
+  }
+  spots = [];
+  for (let t = 0; spots.length < 45 && t < 2000; t++) {
+    const x = R(-base, base), y = R(-base * 1.3, base * 1.3);
+    if (inPoly(x, y, rock)) spots.push({x, y, r: R(3, 12) * k});
+  }
+  scars = []; bars = [];
+  const count = Math.min(14 + level * 6, 70);
+  for (let t = 0; bars.length < count && t < 5000; t++) {
+    let r = R(12, 24) * k;
+    if (Math.random() < 0.12) r = R(27, 34) * k;
+    const x = R(-1, 1) * W * 0.47, y = R(-1, 1) * H * 0.4;
+    let ok = true;
+    for (let j = 0; j < 6 && ok; j++) {
+      const a = 6.2832 * j / 6;
+      if (!inPoly(x + Math.cos(a) * r, y + Math.sin(a) * r, rock)) ok = false;
+    }
+    for (const b of bars) if (ok && Math.hypot(x - b.x, y - b.y) < (r + b.r) * 0.88) ok = false;
+    if (!ok) continue;
+    bars.push({x, y, r, hp: r * HP_PER_R / k * k, hpMax: r * HP_PER_R, rot: Math.random() * 6.28,
+      plates: 5 + (Math.random() * 3 | 0), tint: R(0.8, 1), wx: 0, wy: 0, vx: 0, vy: 0});
+  }
+  for (const b of bars) b.hp = b.hpMax;
+  updateHud();
+}
+
+function status() {
+  const v = (navigator.userAgent.match(/OS (\d+)_(\d+)/) || []).slice(1).join('.');
+  stEl.textContent = `audio: ${ac ? ac.state : 'off'} · session: ${navigator.audioSession ? navigator.audioSession.type : 'n/a'} · vibrate API: ${navigator.vibrate ? 'yes' : 'no'}${v ? ' · iOS ' + v : ''} · framed: ${self !== top ? 'yes' : 'no'}`;
+}
+document.getElementById('tS').addEventListener('click', () => { initAudio(); setTimeout(() => { play(popBuf, 1, 0.9); status(); }, 30); });
+document.getElementById('tH').addEventListener('click', () => { haptic(HAPTIC_MS); status(); });
+function updateHud() { hud.textContent = `Removed ${removed} · Reef ${level}`; }
+
+// ---- 音效（代码合成） ----
+let ac = null, popBuf = null, scrBuf = null;
+function initAudio() {
+  if (ac) { if (ac.state !== 'running') ac.resume().then(status, status); return; }
+  try {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}  // iOS 17+：不受静音开关影响
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const rate = ac.sampleRate;
+    let n = rate * 0.14 | 0; popBuf = ac.createBuffer(1, n, rate);
+    let d = popBuf.getChannelData(0), ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / rate, f = 60 + 160 * Math.exp(-t * 30);
+      ph += 6.2832 * f / rate;
+      d[i] = Math.sin(ph) * Math.exp(-t * 35) * 0.75 + R(-1, 1) * Math.exp(-t * 140) * 0.55
+           + R(-1, 1) * Math.exp(-Math.abs(t - 0.018) * 400) * 0.6;
+    }
+    n = rate * 0.04 | 0; scrBuf = ac.createBuffer(1, n, rate);
+    d = scrBuf.getChannelData(0); let prev = 0;
+    for (let i = 0; i < n; i++) { const s = R(-1, 1); d[i] = (s - prev) * 0.35 * Math.exp(-i / rate * 80); prev = s; }
+    const sb = ac.createBuffer(1, 1, ac.sampleRate), src = ac.createBufferSource();  // 播一个静音样本来解锁
+    src.buffer = sb; src.connect(ac.destination); src.start();
+  } catch (e) { ac = null; }
+  status();
+}
+function play(buf, rate, vol) {
+  if (!ac || !buf) return;
+  const s = ac.createBufferSource(), g = ac.createGain();
+  s.buffer = buf; s.playbackRate.value = rate; g.gain.value = vol;
+  s.connect(g).connect(ac.destination); s.start();
+}
+
+// ---- 震动：安卓 navigator.vibrate；iPhone Safari 用开关控件的系统触感 ----
+function haptic(ms) {
+  try {
+    if (navigator.vibrate) { navigator.vibrate(ms); return; }
+    const l = document.createElement('label'), i = document.createElement('input');
+    i.type = 'checkbox'; i.setAttribute('switch', '');
+    l.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    l.appendChild(i); document.body.appendChild(l); l.click();
+    setTimeout(() => l.remove(), 50);
+  } catch (e) {}
+}
+
+// ---- 输入 ----
+function pos(e) { const r = cv.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; }
+cv.addEventListener('pointerdown', e => {
+  if (!e.isPrimary) return;
+  e.preventDefault(); initAudio();
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+  touching = true; hint = false; tp = lp = pos(e);
+});
+cv.addEventListener('pointermove', e => {
+  if (!touching || !e.isPrimary) return;
+  e.preventDefault();
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for (const ev of (evs.length ? evs : [e])) { tp = pos(ev); scrape(lp, tp); lp = tp; }
+});
+const up = e => { if (e.isPrimary) touching = false; initAudio(); };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+document.addEventListener('touchmove', e => e.preventDefault(), {passive: false});
+
+function segDist(px, py, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+  let t = L ? ((px - a.x) * dx + (py - a.y) * dy) / L : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t));
+}
+
+function scrape(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy);
+  if (len < 0.5) return;
+  const ux = dx / len, uy = dy / len;
+  let hit = false;
+  for (const bn of bars.slice()) {
+    const cx = rc.x + bn.x, cy = rc.y + bn.y;
+    if (segDist(cx, cy, a, b) > bn.r + TOOL * k) continue;
+    hit = true;
+    const dmg = Math.min(len, MAX_DMG);
+    bn.hp -= dmg; bn.vx += ux * dmg * 9; bn.vy += uy * dmg * 9;
+    if (Math.random() < 0.35) spawnBits(cx + bn.wx, cy + bn.wy, ux, uy, 1, false);
+    if (bn.hp <= 0) pop(bn, ux, uy);
+  }
+  if (hit && scratchCd <= 0) { play(scrBuf, R(0.8, 1.3), 0.2); scratchCd = 0.06; }
+}
+
+// ---- 刮掉一个藤壶 ----
+function pop(bn, ux, uy) {
+  bars.splice(bars.indexOf(bn), 1);
+  const cx = rc.x + bn.x + bn.wx, cy = rc.y + bn.y + bn.wy;
+  debris.push({x: cx, y: cy, vx: ux * R(380, 620) * k, vy: uy * R(380, 620) * k - R(300, 550) * k,
+    rot: bn.rot, av: R(-14, 14), r: bn.r, plates: bn.plates, tint: bn.tint});
+  scars.push({x: bn.x, y: bn.y, r: bn.r});
+  spawnBits(cx, cy, ux, uy, 12, false);
+  spawnBits(cx, cy, ux, uy, 8, true);
+  combo = comboT > 0 ? combo + 1 : 1; comboT = COMBO_WIN;
+  play(popBuf, (1 + Math.min(combo, 12) * 0.06) * R(0.95, 1.05), 0.7);
+  const now = performance.now();
+  if (now > freezeUntil) freezeUntil = now + HITSTOP + Math.min(bn.r / k, 34) / 34 * 30;
+  shake = Math.max(shake, (4 + bn.r / k * 0.22) * k);
+  haptic(HAPTIC_MS);
+  removed++; updateHud();
+  if (combo >= 3) addPop(cx, cy, 'x' + combo, (22 + Math.min(combo, 10) * 2.5) * k, '#ffd84d');
+  else addPop(cx, cy, '+1', 22 * k, '#fff');
+  if (!bars.length) {
+    addPop(W / 2, H * 0.3, 'REEF CLEAN!', 44 * k, '#fff2a0');
+    setTimeout(() => { level++; newLevel(); }, 1300);
+  }
+}
+
+function spawnBits(x, y, ux, uy, n, water) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.atan2(uy, ux) + R(-1.2, 1.2), sp = R(160, 560) * k, life = R(0.4, 0.9);
+    const shade = R(0, 0.35);
+    bits.push({x: x + R(-6, 6), y: y + R(-6, 6), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - R(80, 380) * k,
+      life, max: life, s: (water ? R(1.5, 4) : R(2, 5)) * k,
+      c: water ? '180,225,255' : `${230 * (1 - shade) | 0},${224 * (1 - shade) | 0},${204 * (1 - shade) | 0}`});
+  }
+}
+function addPop(x, y, text, size, color) { pops.push({x, y, text, size, color, life: 0.9}); }
+
+// ---- 更新 ----
+let last = performance.now();
+function frame(now) {
+  let dt = Math.min((now - last) / 1000, 0.05); last = now;
+  if (now < freezeUntil) dt = 0;  // 顿帧
+  scratchCd -= dt; comboT -= dt;
+  for (const b of bars) {
+    const loose = 1 - b.hp / b.hpMax, kk = 900 * (1 - loose * 0.6);
+    b.vx += (-b.wx * kk - b.vx * 16) * dt; b.vy += (-b.wy * kk - b.vy * 16) * dt;
+    b.wx += b.vx * dt; b.wy += b.vy * dt;
+    const lim = b.r * (0.15 + loose * 0.35), l = Math.hypot(b.wx, b.wy);
+    if (l > lim) { b.wx *= lim / l; b.wy *= lim / l; }
+  }
+  debris = debris.filter(d => { d.vy += GRAV * k * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.rot += d.av * dt; return d.y < H + 200; });
+  bits = bits.filter(b => { b.vy += GRAV * 0.6 * k * dt; b.vx *= 0.985; b.vy *= 0.985; b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt; return b.life > 0; });
+  pops = pops.filter(p => { p.y -= 60 * k * dt; p.life -= dt; return p.life > 0; });
+  let ox = 0, oy = 0;
+  if (shake > 0.2) { ox = R(-1, 1) * shake; oy = R(-1, 1) * shake; shake *= Math.exp(-dt * 14); } else shake = 0;
+  draw(ox, oy);
+  requestAnimationFrame(frame);
+}
+
+// ---- 画面 ----
+function poly(pts, fill, stroke, lw) {
+  ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function circle(x, y, r, fill) { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fillStyle = fill; ctx.fill(); }
+const shadeC = (t, m) => `rgb(${224 * t * m | 0},${219 * t * m | 0},${201 * t * m | 0})`;
+
+function barnacle(x, y, r, rot, plates, tint, dmg, shadow) {
+  if (shadow) circle(x + r * 0.12, y + r * 0.2, r * 1.02, 'rgba(0,0,0,.3)');
+  const pts = [], n = plates * 2;
+  for (let i = 0; i < n; i++) { const a = rot + 6.2832 * i / n, rr = r * (i % 2 ? 0.86 : 1); pts.push({x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr}); }
+  poly(pts, shadeC(tint, 1), shadeC(tint, 0.6), 1.5);
+  ctx.strokeStyle = shadeC(tint, 0.75); ctx.lineWidth = 1.2; ctx.beginPath();
+  for (let i = 0; i < plates; i++) { const a = rot + 6.2832 * i / plates, c = Math.cos(a), s = Math.sin(a); ctx.moveTo(x + c * r * 0.45, y + s * r * 0.45); ctx.lineTo(x + c * r * 0.93, y + s * r * 0.93); }
+  ctx.stroke();
+  circle(x, y, r * 0.5, shadeC(Math.min(tint * 1.12, 1.12), 1));
+  const ux = Math.cos(rot), uy = Math.sin(rot);
+  poly([{x: x + ux * r * 0.3, y: y + uy * r * 0.3}, {x: x - uy * r * 0.13, y: y + ux * r * 0.13},
+        {x: x - ux * r * 0.3, y: y - uy * r * 0.3}, {x: x + uy * r * 0.13, y: y - ux * r * 0.13}], '#2b2624');
+  if (dmg > 0.45) {
+    ctx.strokeStyle = shadeC(tint, 0.4); ctx.lineWidth = 1.4; ctx.beginPath();
+    const cnt = 1 + ((dmg - 0.45) * 8 | 0);
+    for (let i = 0; i < cnt; i++) {
+      const a = rot + 1.3 + i * 2.1;
+      ctx.moveTo(x + Math.cos(a) * r * 0.5, y + Math.sin(a) * r * 0.5);
+      ctx.lineTo(x + Math.cos(a + 0.35) * r * 0.75, y + Math.sin(a + 0.35) * r * 0.75);
+      ctx.lineTo(x + Math.cos(a + 0.1) * r * 0.98, y + Math.sin(a + 0.1) * r * 0.98);
+    }
+    ctx.stroke();
+  }
+}
+
+function draw(ox, oy) {
+  ctx.setTransform(dpr, 0, 0, dpr, ox * dpr, oy * dpr);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#12545f'); g.addColorStop(1, '#05262f');
+  ctx.fillStyle = g; ctx.fillRect(-40, -40, W + 80, H + 80);
+  // 光斑
+  ctx.fillStyle = 'rgba(160,230,240,.05)';
+  for (let i = 0; i < 6; i++) { const t = performance.now() / 4000 + i; ctx.beginPath(); ctx.ellipse(W * ((i * 0.37 + Math.sin(t) * 0.05) % 1), H * 0.12 + i * 18, 60 * k, 14 * k, 0.3, 0, 6.2832); ctx.fill(); }
+
+  poly(rock.map(p => ({x: rc.x + p.x, y: rc.y + p.y})), '#6b5e51', '#3f352e', 5);
+  poly(rock.map(p => ({x: rc.x + p.x * 0.86 - 12 * k, y: rc.y + p.y * 0.86 - 20 * k})), 'rgba(128,115,100,.55)');
+  for (const s of spots) circle(rc.x + s.x, rc.y + s.y, s.r, 'rgba(84,74,64,.5)');
+  for (const s of scars) {
+    circle(rc.x + s.x, rc.y + s.y, s.r * 0.95, 'rgba(235,230,214,.33)');
+    ctx.strokeStyle = 'rgba(242,237,224,.6)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(rc.x + s.x, rc.y + s.y, s.r * 0.95, 0, 6.2832); ctx.stroke();
+  }
+  for (const b of bars) barnacle(rc.x + b.x + b.wx, rc.y + b.y + b.wy, b.r, b.rot, b.plates, b.tint, 1 - b.hp / b.hpMax, true);
+  for (const d of debris) barnacle(d.x, d.y, d.r, d.rot, d.plates, d.tint, 1, false);
+  for (const b of bits) circle(b.x, b.y, b.s, `rgba(${b.c},${(b.life / b.max).toFixed(2)})`);
+  if (touching) { ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(tp.x, tp.y, TOOL * k, 0, 6.2832); ctx.stroke(); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const p of pops) {
+    ctx.globalAlpha = Math.min(p.life / 0.4, 1);
+    ctx.font = `800 ${p.size | 0}px system-ui,-apple-system,sans-serif`;
+    ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y);
+  }
+  ctx.globalAlpha = 1;
+  if (hint) { ctx.font = `600 ${18 * k | 0}px system-ui,-apple-system,sans-serif`; ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillText('Swipe to scrape the barnacles', W / 2, H * 0.93); }
+}
+
+addEventListener('resize', () => { const ow = W, oh = H; resize(); if (Math.abs(ow - W) > 40 || Math.abs(oh - H) > 120) newLevel(); });
+resize(); newLevel(); status(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
