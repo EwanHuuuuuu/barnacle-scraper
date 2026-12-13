@@ -209,9 +209,14 @@ const SPR = 64, sprites = TYPES.map((T, i) => {
 });
 
 // =========================== 声音（代码合成） ===========================
-let ac = null; const buf = {};
+let ac = null, acBorn = 0; const buf = {};
+// iOS 切到别的 App 再回来时，AudioContext 会被系统“打断”，resume() 经常救不回来。
+// 所以：只要声音不在运行，就在下一次触摸时直接关掉旧的、重新建一个（必须在触摸事件里做才能解锁）。
 function initAudio() {
-  if (ac) { if (ac.state !== 'running') ac.resume(); return; }
+  if (ac && ac.state === 'running') return;
+  if (ac && performance.now() - acBorn < 1000) { ac.resume(); return; }  // 刚建好还在启动，别重复建
+  if (ac) { try { ac.close(); } catch (_) {} ac = null; }
+  acBorn = performance.now();
   try {
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
     ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -222,11 +227,12 @@ function initAudio() {
     buf.clang = mk(.35, t => (Math.sin(6.2832 * 1240 * t) * .5 + Math.sin(6.2832 * 1870 * t) * .35 + Math.sin(6.2832 * 2960 * t) * .2) * Math.exp(-t * 14) * .6 + N() * Math.exp(-t * 200) * .3);
     buf.coin = mk(.22, t => Math.sin(6.2832 * (t < .07 ? 988 : 1319) * t) * Math.exp(-((t < .07 ? t : t - .07)) * 18) * .4);
     buf.buy = mk(.3, t => Math.sin(6.2832 * (523 + 500 * t) * t) * Math.exp(-t * 8) * .35);
+    const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, rate); s.connect(ac.destination); s.start();  // 静音样本，解锁
+    if (ac.state !== 'running') ac.resume();
   } catch (e) { ac = null; }
 }
 function play(name, rate = 1, vol = .7) {
-  if (!ac || !buf[name]) return;
-  if (ac.state !== 'running') ac.resume();
+  if (!ac || !buf[name] || ac.state !== 'running') return;
   const s = ac.createBufferSource(), g = ac.createGain();
   s.buffer = buf[name]; s.playbackRate.value = rate; g.gain.value = vol;
   s.connect(g).connect(ac.destination); s.start();
@@ -446,6 +452,7 @@ function drawBar(x, y, r, rot, t, dmg, flash) {
 
 addEventListener('resize', () => { resize(); clampCam(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+for (const ev of ['pointerdown', 'touchend', 'click']) document.addEventListener(ev, () => initAudio(), true);
 resize(); buildScene(); requestAnimationFrame(frame);
 }
 </script>
