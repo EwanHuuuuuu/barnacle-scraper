@@ -19,6 +19,9 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 
 <style>
 #top{position:fixed;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 14px 0;display:flex;gap:12px;align-items:flex-start;pointer-events:none}
+#snd{pointer-events:auto;display:flex;align-items:center;gap:6px;margin-top:4px;min-height:36px;padding:0 12px;border-radius:18px;background:rgba(0,0,0,.25);font-size:13px}
+#snd.off{background:#ff5b4d}
+#ver{position:fixed;right:8px;bottom:4px;font-size:11px;opacity:.4;pointer-events:none}
 #money{font-weight:800;font-size:30px;color:var(--acc);text-shadow:0 2px 0 rgba(0,0,0,.35)}
 #scene{flex:1;text-align:right;font-size:14px;opacity:.95}
 #bar{height:8px;border-radius:4px;background:rgba(255,255,255,.18);margin-top:6px;overflow:hidden}
@@ -28,7 +31,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #bottom button.ghost{background:rgba(255,255,255,.16);color:#fff;box-shadow:none;font-weight:600;font-size:15px;padding:0 16px}
 #bottom .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff5b4d;margin-left:6px;vertical-align:middle}
 </style>
-<div id="top"><div id="money">$0</div><div id="scene"><span id="sname">Reef</span> · <span id="pct">0%</span> clean<div id="bar"><div id="fill"></div></div></div></div>
+<div id="top"><div><div id="money">$0</div><button id="snd" aria-label="Sound"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span id="sst">tap for sound</span></button></div><div id="scene"><span id="sname">Reef</span> · <span id="pct">0%</span> clean<div id="bar"><div id="fill"></div></div></div></div>
 <div id="bottom"><button class="ghost" id="fit">Zoom out</button><button id="up">Upgrades<span class="dot" id="updot" hidden></span></button></div>
 
 <style>
@@ -44,6 +47,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #hint{position:fixed;left:0;right:0;top:42%;text-align:center;font-weight:600;font-size:18px;opacity:.85;pointer-events:none;text-shadow:0 2px 6px rgba(0,0,0,.5)}
 #hint small{display:block;font-weight:400;font-size:14px;margin-top:6px;opacity:.8}
 </style>
+<div id="ver">v6</div>
 <div id="hint">Swipe to scrape barnacles<small>Pinch or scroll to zoom · two fingers to move</small></div>
 <div id="panel"><h2>Upgrades <button id="close">Close</button></h2><div id="rows"></div><button id="next">Next job →</button></div>
 
@@ -228,11 +232,19 @@ function initAudio() {
     buf.coin = mk(.22, t => Math.sin(6.2832 * (t < .07 ? 988 : 1319) * t) * Math.exp(-((t < .07 ? t : t - .07)) * 18) * .4);
     buf.buy = mk(.3, t => Math.sin(6.2832 * (523 + 500 * t) * t) * Math.exp(-t * 8) * .35);
     const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, rate); s.connect(ac.destination); s.start();  // 静音样本，解锁
+    ac.onstatechange = sndState;
     if (ac.state !== 'running') ac.resume();
   } catch (e) { ac = null; }
+  sndState();
+}
+function sndState() {
+  const st = ac ? ac.state : 'off', el = document.getElementById('snd');
+  document.getElementById('sst').textContent = st === 'running' ? 'sound on' : 'tap for sound (' + st + ')';
+  el.classList.toggle('off', st !== 'running');
 }
 function play(name, rate = 1, vol = .7) {
-  if (!ac || !buf[name] || ac.state !== 'running') return;
+  if (!ac || !buf[name]) return;
+  if (ac.state !== 'running') { ac.resume(); sndState(); }
   const s = ac.createBufferSource(), g = ac.createGain();
   s.buffer = buf[name]; s.playbackRate.value = rate; g.gain.value = vol;
   s.connect(g).connect(ac.destination); s.start();
@@ -375,6 +387,7 @@ $('rows').addEventListener('click', e => {
   const k = e.target.closest('button')?.dataset.k; if (!k || maxed(k) || S.money < cost(k)) return;
   initAudio(); S.money -= cost(k); S.lv[k]++; play('buy'); save(); updateHud(); renderPanel();
 });
+$('snd').addEventListener('click', e => { e.stopPropagation(); if (ac) { try { ac.close(); } catch (_) {} ac = null; acBorn = 0; } initAudio(); setTimeout(() => play('pop', 1, .9), 60); });
 $('up').addEventListener('click', () => { initAudio(); $('panel').classList.add('open'); renderPanel(); });
 $('close').addEventListener('click', () => $('panel').classList.remove('open'));
 $('fit').addEventListener('click', () => { const zoomedOut = cam.z <= fitZ() * 1.05; cam.z = zoomedOut ? Math.min(1, W / 460) : fitZ(); cam.x = scene.w / 2; cam.y = scene.h / 2; clampCam(); $('fit').textContent = zoomedOut ? 'Zoom out' : 'Zoom in'; });
